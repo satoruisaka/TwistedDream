@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>TwistedDream Story Generator</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <h1>🌙 TwistedDream Story Generator</h1>
+  <p>Generate illustrated stories with optional TwistedPair distortion</p>
+
+  <form id="dreamForm">
+    <div class="section">
+      <h3>Story Input</h3>
+      <label for="dream">Dream Description:</label>
+      <textarea id="dream" name="dream" rows="4" placeholder="Describe your dream or story idea..." required></textarea>
+
+      <label for="elements">Core Elements (comma-separated):</label>
+      <input type="text" id="elements" name="elements" placeholder="e.g. snake, fish, bat" required>
+
+      <label for="model">Text Model:</label>
+      <select id="model" name="model">
+        {% for model in models %}
+          <option value="{{ model }}">{{ model }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="section">
+      <h3>🎨 Story & Image Styles</h3>
+      <label for="story_style">Story Style:</label>
+      <select id="story_style" name="story_style">
+        {% for style_key, style_info in story_styles.items() %}
+          <option value="{{ style_key }}" {% if style_key == default_story_style %}selected{% endif %}>
+            {{ style_info.name }} - {{ style_info.description }}
+          </option>
+        {% endfor %}
+      </select>
+
+      <label for="image_style">Image Style:</label>
+      <select id="image_style" name="image_style">
+        {% for style_key, style_info in image_styles.items() %}
+          <option value="{{ style_key }}" {% if style_key == default_image_style %}selected{% endif %}>
+            {{ style_info.name }} - {{ style_info.description }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="section">
+      <h3>TwistedPair Distortion (Optional)</h3>
+      <label>
+        <input type="checkbox" id="use_distortion" name="use_distortion" checked> Enable Distortion
+      </label>
+
+      <label for="distortion_mode">Distortion Mode:</label>
+      <select id="distortion_mode" name="distortion_mode">
+        {% for mode in distortion_modes %}
+          <option value="{{ mode }}" {% if mode == default_distortion.mode %}selected{% endif %}>{{ mode }}</option>
+        {% endfor %}
+      </select>
+
+      <label for="distortion_tone">Distortion Tone:</label>
+      <select id="distortion_tone" name="distortion_tone">
+        {% for tone in distortion_tones %}
+          <option value="{{ tone }}" {% if tone == default_distortion.tone %}selected{% endif %}>{{ tone }}</option>
+        {% endfor %}
+      </select>
+
+      <label for="distortion_gain">Distortion Gain (1-10): <span id="gain_value">{{ default_distortion.gain }}</span></label>
+      <input type="range" id="distortion_gain" name="distortion_gain" min="1" max="10" value="{{ default_distortion.gain }}" 
+             oninput="document.getElementById('gain_value').textContent = this.value">
+    </div>
+
+    <div class="section">
+      <h3>Image Generation Settings</h3>
+      <label for="num_scenes">Number of Scenes:</label>
+      <input type="number" id="num_scenes" name="num_scenes" value="4" min="1" max="8">
+
+      <label for="num_inference_steps">Image Quality Steps:</label>
+      <input type="number" id="num_inference_steps" name="num_inference_steps" value="30" min="10" max="50">
+
+      <label for="guidance_scale">Style Guidance (5.0-15.0):</label>
+      <input type="number" id="guidance_scale" name="guidance_scale" value="6.5" min="5.0" max="15.0" step="0.5">
+    </div>
+
+    <button type="submit">🎨 Generate Story</button>
+  </form>
+
+  <div class="loading" id="loading">
+    <p>⏳ Generating your twisted story... This may take a few minutes.</p>
+  </div>
+
+  <div id="error"></div>
+  <div id="result"></div>
+
+  <p><a href="/gallery">📚 View past stories</a> | <a href="/api/health">🏥 Check health</a> | <a href="/docs">📖 API Docs</a></p>
+
+  <script>
+    document.getElementById("dreamForm").addEventListener("submit", async function(e) {
+      e.preventDefault();
+      
+      document.getElementById("loading").style.display = "block";
+      document.getElementById("result").style.display = "none";
+      document.getElementById("error").style.display = "none";
+
+      const formData = {
+        dream: document.getElementById("dream").value,
+        elements: document.getElementById("elements").value.split(",").map(e => e.trim()),
+        text_model: document.getElementById("model").value,
+        story_style: document.getElementById("story_style").value,
+        image_style: document.getElementById("image_style").value,
+        use_distortion: document.getElementById("use_distortion").checked,
+        distortion_mode: document.getElementById("distortion_mode").value,
+        distortion_tone: document.getElementById("distortion_tone").value,
+        distortion_gain: parseInt(document.getElementById("distortion_gain").value),
+        num_scenes: parseInt(document.getElementById("num_scenes").value),
+        num_inference_steps: parseInt(document.getElementById("num_inference_steps").value),
+        guidance_scale: parseFloat(document.getElementById("guidance_scale").value)
+      };
+
+      try {
+        const response = await fetch("/api/generate", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(formData)
+        });
+
+        const data = await response.json();
+        
+        if (data.success) {
+          document.getElementById("loading").style.display = "none";
+          document.getElementById("result").style.display = "block";
+          document.getElementById("result").innerHTML = `
+            <h3>✅ Story Generated Successfully!</h3>
+            <p><strong>Run ID:</strong> ${data.run_id}</p>
+            ${data.distorted_prompt ? `<p><strong>Distorted Prompt:</strong> ${data.distorted_prompt}</p>` : ""}
+            <p><a href="${data.storybook_url}" target="_blank">📖 View Storybook</a></p>
+          `;
+        } else {
+          throw new Error(data.error || "Unknown error");
+        }
+      } catch (error) {
+        document.getElementById("loading").style.display = "none";
+        document.getElementById("error").style.display = "block";
+        document.getElementById("error").innerHTML = `
+          <h3>❌ Error</h3>
+          <p>${error.message}</p>
+        `;
+      }
+    });
+  </script>
+</body>
+</html>
