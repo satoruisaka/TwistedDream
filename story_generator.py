@@ -229,7 +229,30 @@ class StoryGenerator:
         storybook_path = os.path.join(output_dir, "storybook.html")
         with open(storybook_path, "w", encoding="utf-8") as f:
             f.write(html)
-        
+
+        # Write companion Markdown for TwistedCollab indexing
+        md_lines = [
+            f"# {dream_input}",
+            "",
+            f"**Timestamp:** {timestamp}  ",
+            f"**Text model:** {text_model}  ",
+            f"**Image model:** {CONFIG['image_model']['name']}  ",
+            f"**Distortion:** {use_distortion}",
+            "",
+            "## Story",
+            "",
+            story,
+            "",
+            "## Image Prompts",
+            "",
+        ]
+        for idx, ip in enumerate(image_prompts, 1):
+            md_lines.append(f"**Scene {idx}:** {ip.strip()}")
+            md_lines.append("")
+        md_path = os.path.join(output_dir, f"storybook_{timestamp}.md")
+        with open(md_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(md_lines))
+
         # Prepare metadata
         from config import DEFAULT_STORY_STYLE, DEFAULT_IMAGE_STYLE
         

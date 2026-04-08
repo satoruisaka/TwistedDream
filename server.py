@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from datetime import datetime
 import traceback
+import requests as _http_requests
 
 from config import (
     CONFIG, AVAILABLE_LLM_MODELS, 
@@ -28,6 +29,27 @@ from model_registry import ModelRegistry
 from ollama_runner import OllamaRunner
 from twistedpair_client import TwistedPairClient
 from story_generator import StoryGenerator
+
+# TwistedCore integration
+_TWISTEDCORE_URL = os.getenv("TWISTEDCORE_URL", "http://localhost:8020")
+
+
+def _notify_twistedcore(event_type: str, session_id: str, source_path: str) -> None:
+    """Fire-and-forget POST to TwistedCore /observe. Never raises."""
+    try:
+        _http_requests.post(
+            f"{_TWISTEDCORE_URL}/observe",
+            json={
+                "source": "TwistedDream",
+                "event_type": event_type,
+                "session_id": session_id,
+                "source_path": source_path,
+                "partial": False,
+            },
+            timeout=1.0,
+        )
+    except Exception:
+        pass  # TwistedCore being down must never affect TwistedDream
 
 
 # Initialize FastAPI app
@@ -339,6 +361,12 @@ async def generate_story(data: GenerateStoryRequest):
             seed=data.seed
         )
         
+        # Notify TwistedCore using the companion .md file
+        _ts = result["metadata"]["timestamp"]
+        _md_path = os.path.join(result["output_dir"], f"storybook_{_ts}.md")
+        if os.path.exists(_md_path):
+            _notify_twistedcore("completion", result["run_id"], os.path.abspath(_md_path))
+
         return {
             "success": True,
             "run_id": result["run_id"],
@@ -349,7 +377,7 @@ async def generate_story(data: GenerateStoryRequest):
             "storybook_url": f"/outputs/{result['run_id']}/storybook.html",
             "metadata": result["metadata"]
         }
-    
+
     except HTTPException:
         raise
     

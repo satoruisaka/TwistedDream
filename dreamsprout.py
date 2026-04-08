@@ -278,6 +278,27 @@ def run_pipeline(dream_input: str, core_elements: list[str]):
     with open(html_path, "w", encoding="utf-8") as f:
         f.write(html)
 
+    # Write companion Markdown for TwistedCollab indexing
+    md_lines = [
+        f"# {dream_input}",
+        "",
+        f"**Timestamp:** {timestamp}  ",
+        f"**Text model:** {selected_model}  ",
+        "",
+        "## Story",
+        "",
+        story,
+        "",
+        "## Image Prompts",
+        "",
+    ]
+    for idx, p in enumerate(prompts, 1):
+        md_lines.append(f"**Scene {idx}:** {p.strip()}")
+        md_lines.append("")
+    md_path = os.path.join(output_dir, f"storybook_{timestamp}.md")
+    with open(md_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(md_lines))
+
     # --- Update index.html ---
     print("\n--- Updating Index ---")
     index_path = os.path.join(CONFIG["pipeline"]["output_dir"], "index.html")
